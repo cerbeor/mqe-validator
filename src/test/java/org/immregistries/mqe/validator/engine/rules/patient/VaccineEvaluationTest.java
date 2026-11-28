@@ -22,7 +22,7 @@ import org.junit.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public class VaccineEvaluationTester {
+public class VaccineEvaluationTest {
 
 	private static final String HIB = "Hib";
 	private static final String HEP_A = "HepA";

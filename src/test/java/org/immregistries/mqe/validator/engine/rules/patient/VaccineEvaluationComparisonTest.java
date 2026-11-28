@@ -24,10 +24,10 @@ import org.slf4j.LoggerFactory;
  * {@link VaccineEvaluationLonestar} (original lonestar-based path) for the same input, to ensure the
  * refactor did not change behavior.
  */
-public class VaccineEvaluationComparisonTester {
+public class VaccineEvaluationComparisonTest {
 
   private static final Logger logger =
-      LoggerFactory.getLogger(VaccineEvaluationComparisonTester.class);
+      LoggerFactory.getLogger(VaccineEvaluationComparisonTest.class);
 
   private VaccineEvaluationStepIntoCDSi stepRule = new VaccineEvaluationStepIntoCDSi();
   private VaccineEvaluationLonestar newLonestarRule = new VaccineEvaluationLonestar();
