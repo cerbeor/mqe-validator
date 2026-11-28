@@ -14,7 +14,8 @@ import java.util.stream.Collectors;
 import org.immregistries.mqe.validator.detection.Detection;
 import org.immregistries.mqe.validator.detection.ValidationReport;
 import org.immregistries.mqe.validator.engine.ValidationRule;
-import org.immregistries.mqe.validator.engine.rules.ValidationRuleEntityLists;
+import org.immregistries.mqe.validator.engine.MessageValidator;
+import org.immregistries.mqe.validator.engine.RulePairBuilder;
 import org.immregistries.mqe.vxu.MqeMessageReceived;
 import org.joda.time.DateTime;
 import org.junit.Test;
@@ -64,13 +65,33 @@ public class VaccineEvaluationFixedBirthDateTest {
     return rule.getClass().getSimpleName();
   }
 
-  @Test
-  public void stepIntoCdsiIsTheOnlyActiveVaccineEvaluation() {
-    List<Class<?>> active = ValidationRuleEntityLists.PATIENT_RULES.getRules().stream()
+  private static List<Class<?>> runningVaccineEvaluations() {
+    return RulePairBuilder.INSTANCE.getActiveValidationRules().getPatientRules().stream()
         .map(ValidationRule::getClass)
         .filter(VaccineEvaluation.class::isAssignableFrom)
         .collect(Collectors.toList());
-    assertEquals(Arrays.<Class<?>>asList(VaccineEvaluationStepIntoCDSi.class), active);
+  }
+
+  @Test
+  public void stepIntoCdsiIsTheDefaultVaccineEvaluation() {
+    assertEquals(Arrays.<Class<?>>asList(VaccineEvaluationStepIntoCDSi.class),
+        runningVaccineEvaluations());
+  }
+
+  @Test
+  public void vaccineEvaluationEngineCanBeSelected() {
+    try {
+      MessageValidator.INSTANCE.useVaccineEvaluation(VaccineEvaluationLonestar.class);
+      assertEquals(Arrays.<Class<?>>asList(VaccineEvaluationLonestar.class),
+          runningVaccineEvaluations());
+
+      // the selection survives replacing the explicitly disabled rules
+      RulePairBuilder.INSTANCE.setDisabledRules(java.util.Collections.emptySet());
+      assertEquals(Arrays.<Class<?>>asList(VaccineEvaluationLonestar.class),
+          runningVaccineEvaluations());
+    } finally {
+      RulePairBuilder.INSTANCE.useVaccineEvaluation(RulePairBuilder.DEFAULT_VACCINE_EVALUATION);
+    }
   }
 
   @Test

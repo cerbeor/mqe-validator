@@ -25,6 +25,16 @@ public enum MessageValidator {
     builder.setActiveDetections(codes);
   }
 
+  /**
+   * Selects which VaccineEvaluation engine runs, e.g.
+   * {@code MessageValidator.INSTANCE.useVaccineEvaluation(VaccineEvaluationLonestar.class)}.
+   * Defaults to VaccineEvaluationStepIntoCDSi.
+   */
+  public void useVaccineEvaluation(
+      Class<? extends org.immregistries.mqe.validator.engine.rules.patient.VaccineEvaluation> engine) {
+    builder.useVaccineEvaluation(engine);
+  }
+
   public void disableRule(Class<? extends ValidationRule> ruleClass) {
     builder.disableRule(ruleClass);
   }

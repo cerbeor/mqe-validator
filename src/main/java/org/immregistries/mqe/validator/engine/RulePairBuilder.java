@@ -8,7 +8,10 @@ import java.util.HashSet;
 
 import org.immregistries.mqe.validator.detection.MqeCode;
 import org.immregistries.mqe.validator.engine.ValidationRule;
+import org.immregistries.mqe.validator.engine.rules.ValidationRuleEntityLists;
 import org.immregistries.mqe.validator.engine.rules.ValidationRuleHolder;
+import org.immregistries.mqe.validator.engine.rules.patient.VaccineEvaluation;
+import org.immregistries.mqe.validator.engine.rules.patient.VaccineEvaluationStepIntoCDSi;
 import org.immregistries.mqe.vxu.MqeMessageHeader;
 import org.immregistries.mqe.vxu.MqeMessageReceived;
 import org.immregistries.mqe.vxu.MqeNextOfKin;
@@ -19,15 +22,48 @@ import org.immregistries.mqe.vxu.MqeVaccination;
 public enum RulePairBuilder {
   INSTANCE;
   private static final ValidationUtility util = ValidationUtility.INSTANCE;
-  private static ValidationRuleHolder VALIDATION_RULES = ValidationRuleService.getAllMqeRules();
+  public static final Class<? extends VaccineEvaluation> DEFAULT_VACCINE_EVALUATION =
+      VaccineEvaluationStepIntoCDSi.class;
   private static final Set<Class<? extends ValidationRule>> DISABLED_RULES = new HashSet<>();
+  // Only one VaccineEvaluation engine runs at a time, the others are disabled.
+  private static Class<? extends VaccineEvaluation> VACCINE_EVALUATION = DEFAULT_VACCINE_EVALUATION;
+  private static ValidationRuleHolder VALIDATION_RULES =
+      ValidationRuleService.getAllMqeRules(effectiveDisabledRules());
 
   public void resetRules() {
-    VALIDATION_RULES = ValidationRuleService.getAllMqeRules(DISABLED_RULES);
+    VALIDATION_RULES = ValidationRuleService.getAllMqeRules(effectiveDisabledRules());
   }
 
   public void setActiveDetections(Set<MqeCode> codes) {
-    VALIDATION_RULES = ValidationRuleService.getRulesForMqeCodes(codes, DISABLED_RULES);
+    VALIDATION_RULES = ValidationRuleService.getRulesForMqeCodes(codes, effectiveDisabledRules());
+  }
+
+  /**
+   * Selects which VaccineEvaluation engine runs (default {@link #DEFAULT_VACCINE_EVALUATION});
+   * every other VaccineEvaluation subclass is disabled. This applies on top of the rules disabled
+   * through {@link #disableRule} / {@link #setDisabledRules}, and is kept when those are changed.
+   */
+  public void useVaccineEvaluation(Class<? extends VaccineEvaluation> engine) {
+    if (engine == null || java.lang.reflect.Modifier.isAbstract(engine.getModifiers())) {
+      throw new IllegalArgumentException("A concrete VaccineEvaluation subclass is required: " + engine);
+    }
+    VACCINE_EVALUATION = engine;
+    resetRules();
+  }
+
+  public Class<? extends VaccineEvaluation> getVaccineEvaluation() {
+    return VACCINE_EVALUATION;
+  }
+
+  /** Explicitly disabled rules plus every VaccineEvaluation engine that is not the selected one. */
+  private static Set<Class<? extends ValidationRule>> effectiveDisabledRules() {
+    Set<Class<? extends ValidationRule>> disabled = new HashSet<>(DISABLED_RULES);
+    for (ValidationRule rule : ValidationRuleEntityLists.PATIENT_RULES.getRules()) {
+      if (rule instanceof VaccineEvaluation && rule.getClass() != VACCINE_EVALUATION) {
+        disabled.add(rule.getClass());
+      }
+    }
+    return disabled;
   }
 
   public void disableRule(Class<? extends ValidationRule> ruleClass) {

@@ -13,8 +13,8 @@ import org.immregistries.mqe.vxu.TargetType;
 import org.joda.time.DateTime;
 
 
-// Not active by default: VaccineEvaluationStepIntoCDSi is the default vaccine evaluation rule.
-@ValidationRuleEntry(value = TargetType.Patient, active = false)
+// Not selected by default, see RulePairBuilder.useVaccineEvaluation / MessageValidator.useVaccineEvaluation
+@ValidationRuleEntry(TargetType.Patient)
 public class VaccineEvaluationLonestar extends VaccineEvaluationLegacy {
 
     public VaccineEvaluationLonestar() {

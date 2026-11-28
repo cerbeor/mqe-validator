@@ -57,7 +57,9 @@ public class ValidationRulesOverlapTest {
 	  
 	  @Test
 	  public void patientHasDuplicate() {
-		  Map<Detection, List<String>> duplicates = this.hasDuplicateDetection(ValidationRuleEntityLists.PATIENT_RULES.getRules());
+		  Map<Detection, List<String>> duplicates = this.hasDuplicateDetection(
+				  // Rules that actually run: only the selected VaccineEvaluation engine is included
+				  RulePairBuilder.INSTANCE.getActiveValidationRules().getPatientRules());
 		  assertEquals(this.printDuplicates(duplicates), duplicates.size(), 0);
 	  }
 	  

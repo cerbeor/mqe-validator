@@ -6,6 +6,7 @@ import static org.junit.Assert.assertEquals;
 import org.immregistries.mqe.validator.detection.MqeCode;
 import org.immregistries.mqe.validator.engine.rules.ValidationRuleDescriptor;
 import org.immregistries.mqe.validator.engine.rules.ValidationRuleEntityLists;
+import org.immregistries.mqe.validator.engine.rules.patient.VaccineEvaluation;
 import org.immregistries.mqe.validator.engine.rules.ValidationRuleEntry;
 import org.immregistries.mqe.validator.engine.rules.ValidationRuleHolder;
 import org.immregistries.mqe.validator.engine.rules.patient.PatientBirthDateIsValid;
@@ -109,9 +110,12 @@ public class RulePairBuilderTest {
   @Test
   public void byDefaultAllRulesAreActive() {
     ValidationRuleHolder validationRuleHolder = rpb.getActiveValidationRules();
-    assertTrue("Default ValidationRuleHolder patient contains all ValidationRuleEntityLists.PATIENT_RULES", validationRuleHolder.getPatientRules().stream().allMatch(
-            ValidationRuleEntityLists.PATIENT_RULES.getRules()::contains
-    ) && ValidationRuleEntityLists.PATIENT_RULES.getRules().size() == validationRuleHolder.getPatientRules().size());
+    // All patient rules except the VaccineEvaluation engines that are not selected
+    Set<ValidationRule> expectedPatientRules = ValidationRuleEntityLists.PATIENT_RULES.getRules().stream()
+            .filter(r -> !(r instanceof VaccineEvaluation) || r.getClass() == rpb.getVaccineEvaluation())
+            .collect(java.util.stream.Collectors.toSet());
+    assertEquals("Default ValidationRuleHolder patient contains all ValidationRuleEntityLists.PATIENT_RULES except unselected VaccineEvaluation engines",
+            expectedPatientRules, validationRuleHolder.getPatientRules());
     assertTrue("Default ValidationRuleHolder nextOfKin contains all ValidationRuleEntityLists.NEXT_OF_KIN_RULES", validationRuleHolder.getNextOfKinRules().stream().allMatch(
             ValidationRuleEntityLists.NEXT_OF_KIN_RULES.getRules()::contains
     ) && ValidationRuleEntityLists.NEXT_OF_KIN_RULES.getRules().size() == validationRuleHolder.getNextOfKinRules().size());
