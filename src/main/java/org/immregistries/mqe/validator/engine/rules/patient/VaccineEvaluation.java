@@ -359,7 +359,7 @@ public abstract class VaccineEvaluation<I, R> extends ValidationRule<MqePatient>
                 I forecastInput =  createForecasterInput(target, m, cvxToVaccineIdMap, age);
 
                 try {
-                    List<R> resultList = getImmunizationForecastDataBeans(forecastInput);;
+                    List<R> resultList = executeForecasterGetForecastList(forecastInput);;
                     for (R forecast : resultList) {
                         fillIssues(target,forecast,issues);
                     }
@@ -389,7 +389,7 @@ public abstract class VaccineEvaluation<I, R> extends ValidationRule<MqePatient>
     abstract void fillIssues(MqePatient target, R forecast, List<ValidationReport> issues);
 
 
-    abstract @NonNull List<R> getImmunizationForecastDataBeans( I forecastInput) throws Exception;
+    abstract @NonNull List<R> executeForecasterGetForecastList(I forecastInput) throws Exception;
 
 
     abstract @NonNull I createForecasterInput(MqePatient target, MqeMessageReceived m, Map<String, CvxCode> cvxToVaccineIdMap, DateTime age);

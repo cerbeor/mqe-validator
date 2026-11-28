@@ -56,7 +56,7 @@ public class VaccineEvaluationLegacy extends VaccineEvaluation<VaccineEvaluation
     }
 
     @Override
-    protected @NonNull List<ImmunizationForecastDataBean> getImmunizationForecastDataBeans(ForecastInput forecastInput) throws Exception {
+    protected @NonNull List<ImmunizationForecastDataBean> executeForecasterGetForecastList(ForecastInput forecastInput) throws Exception {
         ForecastHandlerCore forecastHandlerCore = ForecastManagerSingleton.getForecastManagerSingleton().getForecastHandlerCore();
         List<ImmunizationForecastDataBean> resultList =
                 new ArrayList<ImmunizationForecastDataBean>();

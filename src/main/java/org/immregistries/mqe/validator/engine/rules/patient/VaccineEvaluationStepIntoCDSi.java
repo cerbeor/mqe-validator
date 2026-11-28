@@ -73,7 +73,7 @@ public class VaccineEvaluationStepIntoCDSi extends VaccineEvaluation<ForecastInp
 
   @Override
   @NonNull
-  List<VaccineGroupForecast> getImmunizationForecastDataBeans(ForecastInput forecastInput) throws Exception {
+  List<VaccineGroupForecast> executeForecasterGetForecastList(ForecastInput forecastInput) throws Exception {
     DataModel dataModel = executeForecasting(forecastInput);
     List<VaccineGroupForecast> vaccineGroupForecastList = dataModel.getVaccineGroupForecastList();
     if (vaccineGroupForecastList != null) {
