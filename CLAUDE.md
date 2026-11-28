@@ -48,7 +48,60 @@ Separately, `mvn test` currently has 4 pre-existing failures (`ImplementationDoc
 `ValidationRuleTest.AllPatientRules`, `ValidationRulesOverlapTest.patientHasDuplicate`/`vaccinationHasDuplicate`)
 — these look unrelated to the library/version work (content/count mismatches in detection coverage and rule
 overlap, not JAXB/classpath errors), most likely just never caught because the build has been broken since
-2023. Not yet root-caused.
+2023. Not yet root-caused. One part was found (2026-11-27): the MQE0753 duplicate in `patientHasDuplicate`
+came from two vaccine evaluation rules being active at once. That is fixed (see "Vaccine evaluation" below).
+The overlap tests still fail on real overlaps between other rules, and which duplicate they report varies
+between runs.
+
+In addition, 3 `VaccineEvaluationComparisonTest` cases fail on purpose: they compare CDSi with Lonestar, and
+the two engines count invalid doses differently (see below).
+
+If IntelliJ reports `NoClassDefFoundError: org/apache/commons/lang/time/DateUtils`, reload the Maven project.
+commons-lang 2.6 comes in transitively through `cdsi-engine`; it is not a Java version problem.
+
+## Vaccine evaluation (`engine/rules/patient/VaccineEvaluation*`)
+
+`VaccineEvaluation<I, R>` is an abstract `ValidationRule<MqePatient>`. It holds the shared logic: detection
+registration, counting valid doses at 0/15/18/24 months, invalid-dose thresholds, and the 4:3:1:3:3:1:4
+coverage detection. `I` is the forecaster's input type and `R` its forecast result type. Each subclass plugs
+in a forecaster:
+- `VaccineEvaluationStepIntoCDSi`: StepIntoCDSI (`cdsi-engine`). This is the **default**.
+- `VaccineEvaluationLegacy`: Lonestar, counting invalid doses the original way (doses with `STATUS_INVALID`).
+- `VaccineEvaluationLonestar`: extends Legacy and counts invalid doses with `DoseInjectionTracer`.
+
+Rules:
+- **Never put `@ValidationRuleEntry` on the abstract class.** `ValidationRuleEntityLists` calls `newInstance()`
+  on every annotated class, and an abstract one breaks rule loading for the whole validator.
+- **Disease names differ per engine.** CDSi uses `"Pneumococcal"` and Lonestar uses `"Pneumo"`. Subclasses
+  return their own label from `getDiseaseLabel(Disease)`; don't hard-code labels in the base class.
+- At the 24-month assessment, `createForecasterInput` must only include doses given before that age
+  (`age == null || adminDate.isBefore(age)`). The assessment date must always be set, even with no
+  vaccinations, or CDSi throws an NPE.
+
+**Choosing the engine.** All three subclasses are registered rules, and `RulePairBuilder` keeps exactly one
+running. The others are added to the disabled rules, and that choice survives `setDisabledRules` /
+`configure(codes, disabledRules)`. Consumers such as DAR and `mqe-message-hub` select the engine with:
+```java
+MessageValidator.INSTANCE.useVaccineEvaluation(VaccineEvaluationLonestar.class); // or RulePairBuilder.INSTANCE
+```
+The default is `RulePairBuilder.DEFAULT_VACCINE_EVALUATION` (StepIntoCDSi). The setting is JVM-wide, because
+the rule state is static. Call it **before** `configure(codes, ...)`: `resetRules()` rebuilds the full rule
+list and drops any MQE-code filter. Tests that change the engine must restore the default in a `finally`
+block.
+
+**Open decisions (deliberately not changed yet):**
+- How CDSi counts invalid doses. It currently only treats doses in the best patient series as valid, while
+  the old `getSatisfiedVaccinationInputList()` counted any satisfied series. CDSi therefore reports more
+  invalid doses than Lonestar, and this is the remaining CDSi-vs-Lonestar difference.
+- CDSi drops CVX codes that aren't in the Lonestar CVX map, as Lonestar does. This is intended for now;
+  unrecognised CVX codes are expected to be handled elsewhere.
+- Both engines still print debug output (`printAllFields` / `printSummary`) to stdout for every patient.
+
+**Tests.** `VaccineEvaluationFixedBirthDateTest` uses `VaccinationHistoryFixture`: a fixed, midnight birth
+date, doses given as months after birth, `fullSchedule()`, and whole-day shifts. Use it for new tests rather
+than `Calendar.getInstance()` / `new Date()`. Patients based on "now" with a time of day made the older
+tests flaky depending on when they ran. Test classes must be named `*Test`, because surefire doesn't run
+`*Tester` classes.
 
 ## Detection documentation
 
@@ -74,6 +127,11 @@ artifact, not hand-maintained: see `docs/detections/README.md` for the regenerat
 `DetectionDocsUpToDateTest` fails the build if the checked-in files fall out of sync with the code, so
 **whenever you add a `Detection`, change one's `@Documentation`, or touch a rule's `ImplementationDetail`,
 regenerate `docs/detections/` and commit the result.**
+Renaming a rule class, or changing which rules are registered, also changes the generated docs. Two things to
+watch when regenerating: run `mvn test-compile` first so `target/classes` isn't stale, and note that
+`dependency:build-classpath` needs the `maven-dependency-plugin`, which isn't in the offline cache by default.
+If the generator rewrites only whitespace or line endings in other files (seen in `patient.md` and
+`vaccination.md`), discard those changes.
 
 Coverage is being backfilled incrementally, not all at once — as of 2026-08-11, 20 of ~692 detections have
 `@Documentation`, and 440 are wired to an active rule (the rest are defined but not yet raised by anything).
