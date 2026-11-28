@@ -15,7 +15,13 @@ import org.joda.time.DateTime;
 import java.util.*;
 
 
-public abstract class VaccineEvaluation<GenericForecastInput, GenericForecastHandlerCore, ImmunizationForecastDataBean> extends ValidationRule<MqePatient> {
+/**
+ * Shared vaccine evaluation logic; subclasses plug in a forecaster.
+ *
+ * @param <I> the forecaster's input type
+ * @param <R> the forecaster's per-vaccine-group forecast result type
+ */
+public abstract class VaccineEvaluation<I, R> extends ValidationRule<MqePatient> {
 
     public static final int MONTHS_0 = 0;
     public static final int MONTHS_24 = 25;
@@ -234,9 +240,9 @@ public abstract class VaccineEvaluation<GenericForecastInput, GenericForecastHan
 
         {
 
-            GenericForecastInput forecastInput = createForecasterInput(target, m, cvxToVaccineIdMap, null);
+            I forecastInput = createForecasterInput(target, m, cvxToVaccineIdMap, null);
 
-            List<ImmunizationForecastDataBean> resultList = new ArrayList<ImmunizationForecastDataBean>();
+            List<R> resultList = new ArrayList<R>();
 
 
             try {
@@ -350,11 +356,11 @@ public abstract class VaccineEvaluation<GenericForecastInput, GenericForecastHan
 
             DateTime age = birthDate.plusMonths(MONTHS_24);
             if (!today.isBefore(age)) {
-                GenericForecastInput forecastInput =  createForecasterInput(target, m, cvxToVaccineIdMap, age);
+                I forecastInput =  createForecasterInput(target, m, cvxToVaccineIdMap, age);
 
                 try {
-                    List<ImmunizationForecastDataBean> resultList = getImmunizationForecastDataBeans(forecastInput);;
-                    for (ImmunizationForecastDataBean forecast : resultList) {
+                    List<R> resultList = getImmunizationForecastDataBeans(forecastInput);;
+                    for (R forecast : resultList) {
                         fillIssues(target,forecast,issues);
                     }
                 } catch (Exception e) {
@@ -380,15 +386,15 @@ public abstract class VaccineEvaluation<GenericForecastInput, GenericForecastHan
      */
     abstract String getDiseaseLabel(Disease disease);
 
-    abstract void fillIssues(MqePatient target, ImmunizationForecastDataBean forecast, List<ValidationReport> issues);
+    abstract void fillIssues(MqePatient target, R forecast, List<ValidationReport> issues);
 
 
-    abstract @NonNull List<ImmunizationForecastDataBean> getImmunizationForecastDataBeans( GenericForecastInput forecastInput) throws Exception;
+    abstract @NonNull List<R> getImmunizationForecastDataBeans( I forecastInput) throws Exception;
 
 
-    abstract @NonNull GenericForecastInput createForecasterInput(MqePatient target, MqeMessageReceived m, Map<String, CvxCode> cvxToVaccineIdMap, DateTime age);
+    abstract @NonNull I createForecasterInput(MqePatient target, MqeMessageReceived m, Map<String, CvxCode> cvxToVaccineIdMap, DateTime age);
 
-    abstract VaccineEvaluation.CountEvalMapAndInvalidDoseCount executeForecasterGetCountEvalMapAndInvalidDoseCount(GenericForecastInput forecastInput, List<ImmunizationForecastDataBean> resultList, DateTime birthDate) throws Exception;
+    abstract VaccineEvaluation.CountEvalMapAndInvalidDoseCount executeForecasterGetCountEvalMapAndInvalidDoseCount(I forecastInput, List<R> resultList, DateTime birthDate) throws Exception;
 
     public static class CountEvalMapAndInvalidDoseCount {
         public final int invalidDoseCount;

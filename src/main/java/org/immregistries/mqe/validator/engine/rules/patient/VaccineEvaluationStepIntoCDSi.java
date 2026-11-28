@@ -23,7 +23,7 @@ import org.openimmunizationsoftware.cdsi.core.logic.LogicStepType;
 
 
 @ValidationRuleEntry(TargetType.Patient)
-public class VaccineEvaluationStepIntoCDSi extends VaccineEvaluation<ForecastInput, DataModel, VaccineGroupForecast> {
+public class VaccineEvaluationStepIntoCDSi extends VaccineEvaluation<ForecastInput, VaccineGroupForecast> {
 
   public static final String SUPPORTING_DATA_SET = "USA-DEMO-HPV9-0.1.zip";
 

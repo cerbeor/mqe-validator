@@ -49,18 +49,18 @@ public class VaccineEvaluationFixedBirthDateTest {
       Detection.VaccineForecastAt24MonthsRotaComplete,
       Detection.VaccineForecastAt24MonthsHepbComplete);
 
-  private static List<VaccineEvaluation<?, ?, ?>> allEngines() {
+  private static List<VaccineEvaluation<?, ?>> allEngines() {
     return Arrays.asList(new VaccineEvaluationStepIntoCDSi(), new VaccineEvaluationLegacy(),
         new VaccineEvaluationLonestar());
   }
 
-  private static Set<Detection> detect(VaccineEvaluation<?, ?, ?> rule, MqeMessageReceived m) {
+  private static Set<Detection> detect(VaccineEvaluation<?, ?> rule, MqeMessageReceived m) {
     return rule.executeRule(m.getPatient(), m).getValidationDetections().stream()
         .map(vr -> (Detection) vr.getDetection())
         .collect(Collectors.toSet());
   }
 
-  private static String name(VaccineEvaluation<?, ?, ?> rule) {
+  private static String name(VaccineEvaluation<?, ?> rule) {
     return rule.getClass().getSimpleName();
   }
 
@@ -76,7 +76,7 @@ public class VaccineEvaluationFixedBirthDateTest {
   @Test
   public void fullScheduleRaisesAllAgeDetections() {
     MqeMessageReceived m = VaccinationHistoryFixture.bornOnDefaultDate().fullSchedule().build();
-    for (VaccineEvaluation<?, ?, ?> rule : allEngines()) {
+    for (VaccineEvaluation<?, ?> rule : allEngines()) {
       Set<Detection> found = detect(rule, m);
       for (Detection expected : FULL_SCHEDULE_AGE_DETECTIONS) {
         assertTrue(name(rule) + " should raise " + expected, found.contains(expected));
@@ -91,7 +91,7 @@ public class VaccineEvaluationFixedBirthDateTest {
     MqeMessageReceived m = VaccinationHistoryFixture.bornOnDefaultDate()
         .at(2, "133").at(4, "133").at(6, "133").at(12, "133")
         .build();
-    for (VaccineEvaluation<?, ?, ?> rule : allEngines()) {
+    for (VaccineEvaluation<?, ?> rule : allEngines()) {
       Set<Detection> found = detect(rule, m);
       assertTrue(name(rule), found.contains(Detection.VaccineEvaluationAt15MonthsPcv4));
       assertTrue(name(rule), found.contains(Detection.VaccineEvaluationAt24MonthsPcv4));
@@ -104,7 +104,7 @@ public class VaccineEvaluationFixedBirthDateTest {
     MqeMessageReceived m = VaccinationHistoryFixture.bornOnDefaultDate()
         .at(26, "08").at(28, "08").at(34, "08")
         .build();
-    for (VaccineEvaluation<?, ?, ?> rule : allEngines()) {
+    for (VaccineEvaluation<?, ?> rule : allEngines()) {
       assertFalse(name(rule),
           detect(rule, m).contains(Detection.VaccineForecastAt24MonthsHepbComplete));
     }
@@ -127,7 +127,7 @@ public class VaccineEvaluationFixedBirthDateTest {
   /** Moving the whole history (birth + doses) by whole days must not change the outcome. */
   @Test
   public void detectionsAreStableWhenShiftingTheWholeHistory() {
-    for (VaccineEvaluation<?, ?, ?> rule : allEngines()) {
+    for (VaccineEvaluation<?, ?> rule : allEngines()) {
       Set<Detection> baseline =
           detect(rule, VaccinationHistoryFixture.bornOnDefaultDate().fullSchedule().build());
       for (int days : new int[] {-1, 1, 15}) {

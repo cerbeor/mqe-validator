@@ -25,7 +25,7 @@ import org.joda.time.DateTime;
 
 // Not active by default: VaccineEvaluationStepIntoCDSi is the default vaccine evaluation rule.
 @ValidationRuleEntry(value = TargetType.Patient, active = false)
-public class VaccineEvaluationLegacy extends VaccineEvaluation<VaccineEvaluationLegacy.ForecastInput, ForecastHandlerCore, ImmunizationForecastDataBean> {
+public class VaccineEvaluationLegacy extends VaccineEvaluation<VaccineEvaluationLegacy.ForecastInput, ImmunizationForecastDataBean> {
 
     public VaccineEvaluationLegacy() {
         super();
