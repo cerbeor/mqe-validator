@@ -57,6 +57,19 @@ between runs.
 If IntelliJ reports `NoClassDefFoundError: org/apache/commons/lang/time/DateUtils`, reload the Maven project.
 commons-lang 2.6 comes in transitively through `cdsi-engine`; it is not a Java version problem.
 
+## Code tables (`Compiled.xml`)
+
+There are three copies of `Compiled.xml`, read by two different loaders. Keep them identical:
+- root `Compiled.xml`: MQE's own code tables (CVX age/date ranges and so on), read from the working directory.
+- `src/main/resources/Compiled.xml`: Lonestar's CVX map (`CvxCodes`, used by `VaccineEvaluation`) loads
+  `/Compiled.xml` from the classpath. This copy ships in the jar and takes precedence over the one inside the
+  Lonestar jar.
+- `src/test/resources/Compiled.xml`: the same classpath lookup during tests, because test resources come first.
+
+As of 2026-11-28 they include CVX 325 and 328 to 334, so every CVX code in the CDSi 4.64 supporting data is
+known to MQE. 70 codes MQE knows (immune globulins, skin tests, pandemic influenza and others) are not in the
+supporting data, and CDSi ignores those injections.
+
 ## Vaccine evaluation (`engine/rules/patient/VaccineEvaluation*`)
 
 `VaccineEvaluation<I, R>` is an abstract `ValidationRule<MqePatient>`. It holds the shared logic: detection

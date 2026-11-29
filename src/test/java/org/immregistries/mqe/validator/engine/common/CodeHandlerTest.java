@@ -63,16 +63,16 @@ public class CodeHandlerTest {
 
   @Test
   public void testAgeDates() {
-    //adenovirus has "not before month 1 and not after month 1440"
+    //adenovirus has "not before month 203 and not after month 624" (about 17 to 52 years)
     Date birthDate = datr.parseDate("20160101");
     Date adminDate = datr.parseDate("20160115");
-    //This should violate the age date, because its before month 1.
+    //This should violate the age date, because its before month 203.
     List<ValidationReport> list = codr
         .handleAgeDate(this.codeAdenovirus, birthDate, adminDate, VxuField.VACCINATION_ADMIN_DATE,
             meta);
     assertEquals("Should have an issue", 1, list.size());
 
-    //This should violate the age date because its after month 1440
+    //This should violate the age date because its after month 624
     adminDate = datr.parseDate("21500115");
     list = codr
         .handleAgeDate(this.codeAdenovirus, birthDate, adminDate, VxuField.VACCINATION_ADMIN_DATE,
@@ -87,7 +87,7 @@ public class CodeHandlerTest {
     assertEquals("Should not have an issue because its null", 0, list.size());
 
     //This should NOT violate the age date because its within the range
-    adminDate = datr.parseDate("20160515");
+    adminDate = datr.parseDate("20360115"); // 20 years old
     list = codr
         .handleAgeDate(this.codeAdenovirus, birthDate, adminDate, VxuField.VACCINATION_ADMIN_DATE,
             meta);
@@ -96,7 +96,7 @@ public class CodeHandlerTest {
 
   @Test
   public void testAgeDatesNull() {
-    //adenovirus has "not before month 1 and not after month 1440"
+    //adenovirus has "not before month 203 and not after month 624" (about 17 to 52 years)
     Date birthDate = datr.parseDate("20160101");
     Date adminDate = datr.parseDate("20160115");
 
