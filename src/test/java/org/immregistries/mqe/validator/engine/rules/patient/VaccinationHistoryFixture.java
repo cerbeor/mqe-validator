@@ -54,6 +54,19 @@ public class VaccinationHistoryFixture {
     return this;
   }
 
+  /** Keeps only the doses (in insertion order, 0-based) matching {@code indexAndCvx}. */
+  public VaccinationHistoryFixture keep(java.util.function.BiPredicate<Integer, String> indexAndCvx) {
+    List<String[]> kept = new ArrayList<>();
+    for (int i = 0; i < doses.size(); i++) {
+      if (indexAndCvx.test(i, doses.get(i)[1])) {
+        kept.add(doses.get(i));
+      }
+    }
+    doses.clear();
+    doses.addAll(kept);
+    return this;
+  }
+
   /** Shifts the birth date and every dose by the same number of whole days. */
   public VaccinationHistoryFixture shiftedByDays(int days) {
     this.dayShift = days;

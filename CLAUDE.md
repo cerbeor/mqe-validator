@@ -53,8 +53,6 @@ came from two vaccine evaluation rules being active at once. That is fixed (see 
 The overlap tests still fail on real overlaps between other rules, and which duplicate they report varies
 between runs.
 
-In addition, 3 `VaccineEvaluationComparisonTest` cases fail on purpose: they compare CDSi with Lonestar, and
-the two engines count invalid doses differently (see below).
 
 If IntelliJ reports `NoClassDefFoundError: org/apache/commons/lang/time/DateUtils`, reload the Maven project.
 commons-lang 2.6 comes in transitively through `cdsi-engine`; it is not a Java version problem.
@@ -90,9 +88,12 @@ list and drops any MQE-code filter. Tests that change the engine must restore th
 block.
 
 **Open decisions (deliberately not changed yet):**
-- How CDSi counts invalid doses. It currently only treats doses in the best patient series as valid, while
-  the old `getSatisfiedVaccinationInputList()` counted any satisfied series. CDSi therefore reports more
-  invalid doses than Lonestar, and this is the remaining CDSi-vs-Lonestar difference.
+- How invalid doses are counted. CDSi (`findInvalidDoses`) counts a dose as invalid when it is
+  `NOT_VALID`/`SUB_STANDARD` in the best patient series and `VALID` for no antigen. `EXTRANEOUS` doses (given
+  after a series is complete) are not invalid. `VaccineEvaluationLonestar`'s `DoseInjectionTracer` still
+  counts doses Lonestar doesn't report (e.g. those extra doses) as invalid; this is left as is for now.
+  `VaccineEvaluationComparisonTest.KNOWN_DIFFERENCES` lists every remaining CDSi/Lonestar difference and its
+  cause: engine rules (HepB at 4 months and IPV at 15 months, which Lonestar rejects) or that tracer counting.
 - CDSi drops CVX codes that aren't in the Lonestar CVX map, as Lonestar does. This is intended for now;
   unrecognised CVX codes are expected to be handled elsewhere.
 - Both engines still print debug output (`printAllFields` / `printSummary`) to stdout for every patient.

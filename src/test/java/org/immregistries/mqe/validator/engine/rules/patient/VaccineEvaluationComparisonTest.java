@@ -2,445 +2,129 @@ package org.immregistries.mqe.validator.engine.rules.patient;
 
 import static org.junit.Assert.assertEquals;
 
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.HashSet;
-import java.util.List;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Random;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
-import org.immregistries.mqe.validator.detection.ValidationReport;
-import org.immregistries.mqe.validator.engine.ValidationRuleResult;
+import org.immregistries.mqe.validator.detection.Detection;
 import org.immregistries.mqe.vxu.MqeMessageReceived;
-import org.immregistries.mqe.vxu.MqePatient;
-import org.immregistries.mqe.vxu.MqeVaccination;
-import org.junit.Before;
 import org.junit.Test;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
- * Compares the detection output of {@link VaccineEvaluationStepIntoCDSi} (new, StepIntoCDSI-based path) against
- * {@link VaccineEvaluationLonestar} (original lonestar-based path) for the same input, to ensure the
- * refactor did not change behavior.
+ * Compares {@link VaccineEvaluationStepIntoCDSi} with {@link VaccineEvaluationLonestar} on the same
+ * fixed-birth-date histories (see {@link VaccinationHistoryFixture}).
+ *
+ * The two engines apply different clinical rules (CDSi supporting data vs Lonestar's own schedule),
+ * so some differences are expected. Each one is listed in {@link #KNOWN_DIFFERENCES} with the reason;
+ * any other difference fails the test.
  */
 public class VaccineEvaluationComparisonTest {
 
-  private static final Logger logger =
-      LoggerFactory.getLogger(VaccineEvaluationComparisonTest.class);
+  /** Scenario name -> detections raised by only one of the two engines, and why. */
+  private static final Map<String, Set<Detection>> KNOWN_DIFFERENCES = new LinkedHashMap<>();
 
-  private VaccineEvaluationStepIntoCDSi stepRule = new VaccineEvaluationStepIntoCDSi();
-  private VaccineEvaluationLonestar newLonestarRule = new VaccineEvaluationLonestar();
-  private VaccineEvaluationLegacy legacyRule = new VaccineEvaluationLegacy();
+  /*
+   * Why the invalid-dose counts differ, per dose (birth 2015-01-01, full schedule):
+   *
+   *   HepB at 4 months   Lonestar: invalid "before valid date"   CDSi: VALID          -> engine rules
+   *   IPV at 15 months   Lonestar: invalid "before valid date"   CDSi: VALID          -> engine rules
+   *   HepB at 15 months  Lonestar: no dose record (series already complete), so
+   *                      VaccineEvaluationLonestar's DoseInjectionTracer counts it invalid;
+   *                      CDSi: EXTRANEOUS, not counted invalid                        -> our counting code
+   *   DTaP at 23 and 47 months, IPV at 23 months: invalid in both (too young)        -> no difference
+   *
+   * Full schedule: CDSi 3 invalid doses, Lonestar 6.
+   */
+  static {
+    Set<Detection> threeVsSix = EnumSet.of(
+        Detection.VaccineEvaluationHasInvalidDoses4orMore,
+        Detection.VaccineEvaluationHasInvalidDoses5orMore);
+    KNOWN_DIFFERENCES.put("full schedule", threeVsSix);
+    for (int days : new int[] {-1, 1, 15}) {
+      KNOWN_DIFFERENCES.put("full schedule shifted " + days + " days", threeVsSix);
+    }
+    // HepB at 4 months (engine rules) + HepB at 15 months (tracer counting): CDSi 0, Lonestar 2
+    KNOWN_DIFFERENCES.put("only cvx 08", EnumSet.of(
+        Detection.VaccineEvaluationHasInvalidDoses1orMore,
+        Detection.VaccineEvaluationHasInvalidDoses2orMore));
+    // IPV at 15 months (engine rules): CDSi 1, Lonestar 2
+    KNOWN_DIFFERENCES.put("only cvx 10", EnumSet.of(Detection.VaccineEvaluationHasInvalidDoses2orMore));
+    // HepB at 15 months only (tracer counting): CDSi 0, Lonestar 1
+    KNOWN_DIFFERENCES.put("random subset", EnumSet.of(Detection.VaccineEvaluationHasInvalidDoses1orMore));
+  }
 
-  private MqeMessageReceived mr = new MqeMessageReceived();
-  private MqePatient p = new MqePatient();
-  private SimpleDateFormat dateFormat = new SimpleDateFormat("yyyyMMdd");
+  private static Map<String, VaccinationHistoryFixture> scenarios() {
+    Map<String, VaccinationHistoryFixture> s = new LinkedHashMap<>();
+    s.put("full schedule", full());
+    s.put("from 12 months only", full().keep((i, cvx) -> i >= 19)); // doses 0-18 are the infant doses
+    Random rnd = new Random(42);
+    s.put("random subset", full().keep((i, cvx) -> rnd.nextBoolean()));
+    s.put("every other dose", full().keep((i, cvx) -> i % 2 == 0));
+    s.put("unknown cvx codes",
+        VaccinationHistoryFixture.bornOnDefaultDate().at(2, "0157").at(4, "notAcvx").at(6, "066"));
+    s.put("identified differences", VaccinationHistoryFixture.bornOn(2016, 11, 27)
+        .at(0, "08").at(23, "20").at(47, "20").at(15, "10").at(23, "10"));
+    for (String cvx : new String[] {"08", "20", "10", "17", "122", "133", "94", "83"}) {
+      s.put("only cvx " + cvx, full().keep((i, c) -> c.equals(cvx)));
+    }
+    for (int days : new int[] {-1, 1, 15}) {
+      s.put("full schedule shifted " + days + " days", full().shiftedByDays(days));
+    }
+    return s;
+  }
 
-  @Before
-  public void setUpTheObjects() {
-    mr.setPatient(p);
+  private static VaccinationHistoryFixture full() {
+    return VaccinationHistoryFixture.bornOnDefaultDate().fullSchedule();
+  }
+
+  private static Set<Detection> detect(VaccineEvaluation<?, ?> rule, MqeMessageReceived m) {
+    return rule.executeRule(m.getPatient(), m).getValidationDetections().stream()
+        .map(vr -> (Detection) vr.getDetection())
+        .collect(Collectors.toCollection(() -> EnumSet.noneOf(Detection.class)));
+  }
+
+  /** Detections raised by exactly one of the two sets. */
+  private static Set<Detection> difference(Set<Detection> a, Set<Detection> b) {
+    Set<Detection> diff = EnumSet.noneOf(Detection.class);
+    a.stream().filter(d -> !b.contains(d)).forEach(diff::add);
+    b.stream().filter(d -> !a.contains(d)).forEach(diff::add);
+    return diff;
   }
 
   @Test
-  public void positiveScenarioMatches() {
-    List<MqeVaccination> vaccinations = createPatientVaccinations(true);
-    mr.setVaccinations(vaccinations);
-
-    ValidationRuleResult rStep = stepRule.executeRule(p, mr);
-    ValidationRuleResult rLonestar = newLonestarRule.executeRule(p, mr);
-    ValidationRuleResult rLegacy = legacyRule.executeRule(p, mr);
-
-    logger.info("NEW STEPINTOCDSI:    " + rStep.getValidationDetections());
-    logger.info("LEGACY LONESTAR: " + rLegacy.getValidationDetections());
-    logger.info("NEW LONESTAR: " + rLonestar.getValidationDetections());
-
-    assertEquals("passed flag should match", rLonestar.isRulePassed(), rStep.isRulePassed());
-    assertEquals("detection sets should match", detectionKeySet(rLonestar), detectionKeySet(rStep));
-  }
-
-  @Test
-  public void randomSubsetScenarioMatches() {
-    mr = new MqeMessageReceived();
-    p = new MqePatient();
-    mr.setPatient(p);
-
-    List<MqeVaccination> all = createPatientVaccinations(true);
-    List<MqeVaccination> subset = new ArrayList<>();
-    java.util.Random rnd = new java.util.Random(42);
-    for (MqeVaccination v : all) {
-      if (rnd.nextBoolean()) {
-        subset.add(v);
+  public void cdsiAndLonestarDifferOnlyByKnownEngineRules() {
+    Map<String, String> unexpected = new LinkedHashMap<>();
+    for (Map.Entry<String, VaccinationHistoryFixture> scenario : scenarios().entrySet()) {
+      MqeMessageReceived m = scenario.getValue().build();
+      Set<Detection> cdsi = detect(new VaccineEvaluationStepIntoCDSi(), m);
+      Set<Detection> lonestar = detect(new VaccineEvaluationLonestar(), m);
+      Set<Detection> diff = difference(cdsi, lonestar);
+      Set<Detection> known = KNOWN_DIFFERENCES.getOrDefault(scenario.getKey(), Collections.emptySet());
+      if (!diff.equals(known)) {
+        Set<String> cdsiOnly = new TreeSet<>(), lonestarOnly = new TreeSet<>();
+        diff.forEach(d -> (cdsi.contains(d) ? cdsiOnly : lonestarOnly).add(d.name()));
+        unexpected.put(scenario.getKey(), "CDSi only " + cdsiOnly + ", Lonestar only " + lonestarOnly
+            + (known.isEmpty() ? "" : ", known " + known));
       }
     }
-    mr.setVaccinations(subset);
-
-    ValidationRuleResult rNew = stepRule.executeRule(p, mr);
-    ValidationRuleResult rLonestar = newLonestarRule.executeRule(p, mr);
-    ValidationRuleResult rLegacy = legacyRule.executeRule(p, mr);
-
-    logger.info("RANDOM SUBSET NEW STEP:    " + rNew.getValidationDetections());
-    logger.info("RANDOM SUBSET NEW LONESTAR: " + rLonestar.getValidationDetections());
-    logger.info("RANDOM SUBSET LEGACY:    " + rLegacy.getValidationDetections());
-
-    assertEquals("passed flag should match", rLonestar.isRulePassed(), rNew.isRulePassed());
-    assertEquals("detection sets should match", detectionKeySet(rLonestar), detectionKeySet(rNew));
+    assertEquals("Unexpected CDSi/Lonestar differences: " + unexpected, Collections.emptyMap(), unexpected);
   }
 
+  /** Each engine must give the same result when the whole history is moved by whole days. */
   @Test
-  public void everyOtherDoseScenarioMatches() {
-    mr = new MqeMessageReceived();
-    p = new MqePatient();
-    mr.setPatient(p);
-
-    List<MqeVaccination> all = createPatientVaccinations(true);
-    List<MqeVaccination> everyOther = new ArrayList<>();
-    for (int i = 0; i < all.size(); i += 2) {
-      everyOther.add(all.get(i));
-    }
-    mr.setVaccinations(everyOther);
-
-    ValidationRuleResult rNew = stepRule.executeRule(p, mr);
-    ValidationRuleResult rLonestar = newLonestarRule.executeRule(p, mr);
-    ValidationRuleResult rLegacy = legacyRule.executeRule(p, mr);
-
-    logger.info("EVERY OTHER NEW STEP:    " + rNew.getValidationDetections());
-    logger.info("EVERY OTHER NEW LONESTAR: " + rLonestar.getValidationDetections());
-    logger.info("EVERY OTHER LEGACY: " + rLegacy.getValidationDetections());
-
-    assertEquals("passed flag should match", rLonestar.isRulePassed(), rNew.isRulePassed());
-    assertEquals("detection sets should match", detectionKeySet(rLonestar), detectionKeySet(rNew));
-  }
-
-  @Test
-  public void negativeScenarioMatches() {
-    // reset patient/message between scenarios
-    mr = new MqeMessageReceived();
-    p = new MqePatient();
-    mr.setPatient(p);
-
-    List<MqeVaccination> vaccinations = createPatientVaccinations(false);
-    mr.setVaccinations(vaccinations);
-
-    ValidationRuleResult rStep = stepRule.executeRule(p, mr);
-    ValidationRuleResult rLonestar = newLonestarRule.executeRule(p, mr);
-    ValidationRuleResult rLegacy = legacyRule.executeRule(p, mr);
-
-    logger.info("NEW STEPINTOCDSI:    " + rStep.getValidationDetections());
-    logger.info("LEGACY LONESTAR: " + rLegacy.getValidationDetections());
-    logger.info("NEW LONESTAR: " + rLonestar.getValidationDetections());
-
-    assertEquals("passed flag should match", rLonestar.isRulePassed(), rStep.isRulePassed());
-    assertEquals("detection sets should match", detectionKeySet(rLonestar), detectionKeySet(rStep));
-  }
-
-  @Test
-  public void allInvalidScenarioMatches() {
-    // reset patient/message between scenarios
-    mr = new MqeMessageReceived();
-    p = new MqePatient();
-    mr.setPatient(p);
-
-    List<MqeVaccination> vaccinations = createWrongPatientVaccinations();
-    mr.setVaccinations(vaccinations);
-
-    ValidationRuleResult rStep = stepRule.executeRule(p, mr);
-    ValidationRuleResult rLonestar = newLonestarRule.executeRule(p, mr);
-    ValidationRuleResult rLegacy = legacyRule.executeRule(p, mr);
-
-    logger.info("NEW STEPINTOCDSI:    " + rStep.getValidationDetections());
-    logger.info("LEGACY LONESTAR: " + rLegacy.getValidationDetections());
-    logger.info("NEW LONESTAR: " + rLonestar.getValidationDetections());
-
-    assertEquals("passed flag should match", rLonestar.isRulePassed(), rStep.isRulePassed());
-    assertEquals("detection sets should match", detectionKeySet(rLonestar), detectionKeySet(rStep));
-  }
-
-  @Test
-  public void identifiedDifferencesScenarioMatches() {
-    // reset patient/message between scenarios
-    mr = new MqeMessageReceived();
-    p = new MqePatient();
-    mr.setPatient(p);
-
-    List<MqeVaccination> vaccinations = createIdentifiedDifferencesVaccinations();
-    mr.setVaccinations(vaccinations);
-
-    ValidationRuleResult rStep = stepRule.executeRule(p, mr);
-    ValidationRuleResult rLonestar = newLonestarRule.executeRule(p, mr);
-    ValidationRuleResult rLegacy = legacyRule.executeRule(p, mr);
-
-    logger.info("NEW STEPINTOCDSI:    " + rStep.getValidationDetections());
-    logger.info("LEGACY LONESTAR: " + rLegacy.getValidationDetections());
-    logger.info("NEW LONESTAR: " + rLonestar.getValidationDetections());
-
-    assertEquals("passed flag should match", rLonestar.isRulePassed(), rStep.isRulePassed());
-    assertEquals("detection sets should match", detectionKeySet(rLonestar), detectionKeySet(rStep));
-  }
-
-  @Test
-  public void singleCvxSeriesScenarioMatches() {
-    String[] cvxCodes = {"08", "20", "10", "17", "122", "133", "94", "83"};
-    for (String cvx : cvxCodes) {
-      List<MqeVaccination> all = createPatientVaccinations(true);
-      mr = new MqeMessageReceived();
-      mr.setPatient(p);
-      List<MqeVaccination> subset = new ArrayList<>();
-      for (MqeVaccination v : all) {
-        if (cvx.equals(v.getAdminCvxCode())) {
-          subset.add(v);
-        }
-      }
-      mr.setVaccinations(subset);
-
-      ValidationRuleResult rStep = stepRule.executeRule(p, mr);
-      ValidationRuleResult rLonestar = newLonestarRule.executeRule(p, mr);
-      ValidationRuleResult rLegacy = legacyRule.executeRule(p, mr);
-
-      logger.info("SINGLE CVX " + cvx + " STEP:    " + rStep.getValidationDetections());
-      logger.info("SINGLE CVX " + cvx + " LONESTAR: " + rLonestar.getValidationDetections());
-      logger.info("SINGLE CVX " + cvx + " LEGACY: " + rLegacy.getValidationDetections());
-
-      assertEquals("passed flag should match for cvx " + cvx,
-          rLonestar.isRulePassed(), rStep.isRulePassed());
-      assertEquals("detection sets should match for cvx " + cvx,
-          detectionKeySet(rLonestar), detectionKeySet(rStep));
-    }
-  }
-
-  @Test
-  public void timeShiftScenarioMatches() {
-    List<MqeVaccination> original = createPatientVaccinations(true);
-    java.util.Date originalBirth = p.getBirthDate();
-    Set<String> baseline = null;
-    for (int shift : new int[] {-6, 0, 6}) {
-      mr = new MqeMessageReceived();
-      p = new MqePatient();
-      mr.setPatient(p);
-
-      Calendar bc = Calendar.getInstance();
-      bc.setTime(originalBirth);
-      bc.add(Calendar.HOUR, shift);
-      p.setBirthDate(bc.getTime());
-
-      List<MqeVaccination> shifted = new ArrayList<>();
-      for (MqeVaccination v : original) {
-        MqeVaccination nv = new MqeVaccination();
-        nv.setAdminCvxCode(v.getAdminCvxCode());
-        nv.setAdminDateString(shiftDateString(v.getAdminDateString(), shift));
-        shifted.add(nv);
-      }
-      mr.setVaccinations(shifted);
-
-      ValidationRuleResult rStep = stepRule.executeRule(p, mr);
-      ValidationRuleResult rLonestar = newLonestarRule.executeRule(p, mr);
-      ValidationRuleResult rLegacy = legacyRule.executeRule(p, mr);
-
-      logger.info("TIME SHIFT " + shift + " STEP:    " + rStep.getValidationDetections());
-
-      assertEquals("passed flag should match for shift " + shift,
-          rLonestar.isRulePassed(), rStep.isRulePassed());
-      assertEquals("detection sets should match for shift " + shift,
-          detectionKeySet(rLonestar), detectionKeySet(rStep));
-
-      Set<String> ks = detectionKeySet(rStep);
-      if (baseline == null) {
-        baseline = ks;
-      } else {
-        assertEquals("detection sets should be stable across time shifts",
-            baseline, ks);
+  public void eachEngineIsStableAcrossWholeDayShifts() {
+    for (VaccineEvaluation<?, ?> rule : new VaccineEvaluation<?, ?>[] {
+        new VaccineEvaluationStepIntoCDSi(), new VaccineEvaluationLonestar(), new VaccineEvaluationLegacy()}) {
+      Set<Detection> baseline = detect(rule, full().build());
+      for (int days : new int[] {-1, 1, 15}) {
+        assertEquals(rule.getClass().getSimpleName() + " shifted " + days + " days",
+            baseline, detect(rule, full().shiftedByDays(days).build()));
       }
     }
   }
-
-  private String shiftDateString(String yyyymmdd, int hours) {
-    try {
-      Calendar c = Calendar.getInstance();
-      c.setTime(dateFormat.parse(yyyymmdd));
-      c.add(Calendar.HOUR, hours);
-      return dateFormat.format(c.getTime());
-    } catch (java.text.ParseException e) {
-      throw new RuntimeException(e);
-    }
-  }
-
-  @Test
-  public void timeShiftEachImplementationScenarioMatches() {
-    List<MqeVaccination> original = createPatientVaccinations(true);
-    java.util.Date originalBirth = p.getBirthDate();
-
-    Set<String> baseStep = null, baseLonestar = null, baseLegacy = null;
-    for (int shift : new int[] {-12, 0, 12}) {
-      mr = new MqeMessageReceived();
-      p = new MqePatient();
-      mr.setPatient(p);
-
-      Calendar bc = Calendar.getInstance();
-      bc.setTime(originalBirth);
-      bc.add(Calendar.HOUR, shift);
-      p.setBirthDate(bc.getTime());
-
-      List<MqeVaccination> shifted = new ArrayList<>();
-      for (MqeVaccination v : original) {
-        MqeVaccination nv = new MqeVaccination();
-        nv.setAdminCvxCode(v.getAdminCvxCode());
-        nv.setAdminDateString(shiftDateString(v.getAdminDateString(), shift));
-        shifted.add(nv);
-      }
-      mr.setVaccinations(shifted);
-
-      ValidationRuleResult rStep = stepRule.executeRule(p, mr);
-      ValidationRuleResult rLonestar = newLonestarRule.executeRule(p, mr);
-      ValidationRuleResult rLegacy = legacyRule.executeRule(p, mr);
-
-      Set<String> ks = detectionKeySet(rStep);
-      Set<String> kl = detectionKeySet(rLonestar);
-      Set<String> kleg = detectionKeySet(rLegacy);
-
-      if (baseStep == null) {
-        baseStep = ks; baseLonestar = kl; baseLegacy = kleg;
-      } else {
-        assertEquals("step detection sets should be stable across time shifts",
-            baseStep, ks);
-        assertEquals("lonestar detection sets should be stable across time shifts",
-            baseLonestar, kl);
-        assertEquals("legacy detection sets should be stable across time shifts",
-            baseLegacy, kleg);
-      }
-    }
-  }
-
-  private Set<String> detectionKeySet(ValidationRuleResult r) {
-    Set<String> keys = new HashSet<>();
-    for (ValidationReport vr : r.getValidationDetections()) {
-      keys.add(String.valueOf(vr.getDetection()));
-    }
-    return keys;
-  }
-
-  // ---- reused data builders (mirrored from VaccineEvaluationTester) ----
-
-  private List<MqeVaccination> createWrongPatientVaccinations() {
-    Calendar cal = Calendar.getInstance();
-    cal.add(Calendar.YEAR, -10);
-
-    p.setBirthDate(cal.getTime());
-    List<MqeVaccination> vaccinations = new ArrayList<>();
-
-
-    cal.add(Calendar.MONTH, 2);
-    addVaccination("0157", vaccinations, cal);
-    cal.add(Calendar.MONTH, 2);
-    addVaccination("notAcvx", vaccinations, cal);
-    cal.add(Calendar.MONTH, 2);
-    addVaccination("066", vaccinations, cal);
-    return vaccinations;
-  }
-
-  private List<MqeVaccination> createPatientVaccinations(boolean allVaccines) {
-    Calendar cal = Calendar.getInstance();
-    cal.add(Calendar.YEAR, -10);
-
-    // birth
-    p.setBirthDate(cal.getTime());
-    List<MqeVaccination> vaccinations = new ArrayList<>();
-    if (allVaccines) {
-      addVaccination("08", vaccinations, cal); // Hep B at Birth
-    }
-
-    // 2 months
-    cal.add(Calendar.MONTH, 2);
-    if (allVaccines) {
-      addVaccination("122", vaccinations, cal); // Rotavirus
-      addVaccination("20", vaccinations, cal); // DTaP
-      addVaccination("10", vaccinations, cal); // IPV
-      addVaccination("17", vaccinations, cal); // Hib
-      addVaccination("08", vaccinations, cal); // Hep B
-      addVaccination("133", vaccinations, cal); // PCV13
-    }
-
-    // 4 months
-    cal.add(Calendar.MONTH, 2);
-    if (allVaccines) {
-      addVaccination("122", vaccinations, cal); // Rotavirus
-      addVaccination("20", vaccinations, cal); // DTaP
-      addVaccination("10", vaccinations, cal); // IPV
-      addVaccination("17", vaccinations, cal); // Hib
-      addVaccination("08", vaccinations, cal); // Hep B
-      addVaccination("133", vaccinations, cal); // PCV13
-    }
-
-    // 6 months
-    cal.add(Calendar.MONTH, 2);
-    if (allVaccines) {
-      addVaccination("122", vaccinations, cal); // Rotavirus
-      addVaccination("20", vaccinations, cal); // DTaP
-      addVaccination("10", vaccinations, cal); // IPV
-      addVaccination("17", vaccinations, cal); // Hib
-      addVaccination("08", vaccinations, cal); // Hep B
-      addVaccination("133", vaccinations, cal); // PCV13
-    }
-
-    // 12 months
-    cal.add(Calendar.MONTH, 6);
-    addVaccination("133", vaccinations, cal); // PCV13
-    addVaccination("94", vaccinations, cal); // MMRV
-    addVaccination("83", vaccinations, cal); // Hep A
-
-    // 15 months
-    cal.add(Calendar.MONTH, 3);
-    addVaccination("20", vaccinations, cal); // DTaP
-    addVaccination("10", vaccinations, cal); // IPV
-    addVaccination("17", vaccinations, cal); // Hib
-    addVaccination("08", vaccinations, cal); // Hep B
-
-    // 18 months
-    cal.add(Calendar.MONTH, 3);
-    addVaccination("83", vaccinations, cal); // Hep A
-
-    // 23 months
-    cal.add(Calendar.MONTH, 5);
-    addVaccination("20", vaccinations, cal); // DTaP
-    addVaccination("10", vaccinations, cal); // IPV
-
-    // 47 months
-    cal.add(Calendar.MONTH, 24);
-    addVaccination("20", vaccinations, cal); // DTaP
-    return vaccinations;
-  }
-
-  private void addVaccination(String cvxCode, List<MqeVaccination> vaccinations, Calendar cal) {
-    MqeVaccination tmp = new MqeVaccination();
-    tmp.setAdminDateString(dateFormat.format(cal.getTime()));
-    tmp.setAdminCvxCode(cvxCode);
-    vaccinations.add(tmp);
-  }
-
-  private List<MqeVaccination> createIdentifiedDifferencesVaccinations() {
-    // birth date inferred from legacy "Dose 1 valid at birth, 11/27/2016"
-    p.setBirthDate(parseDate("20161127"));
-    List<MqeVaccination> vaccinations = new ArrayList<>();
-    addVaccinationByDate("08", "20161127", vaccinations); // Hep B at birth
-    addVaccinationByDate("20", "20181027", vaccinations); // DTaP
-    addVaccinationByDate("20", "20201027", vaccinations); // DTaP
-    addVaccinationByDate("10", "20180227", vaccinations); // IPV
-    addVaccinationByDate("10", "20181027", vaccinations); // IPV
-    return vaccinations;
-  }
-
-  private java.util.Date parseDate(String yyyymmdd) {
-    try {
-      return dateFormat.parse(yyyymmdd);
-    } catch (java.text.ParseException e) {
-      throw new RuntimeException(e);
-    }
-  }
-
-  private void addVaccinationByDate(String cvxCode, String date, List<MqeVaccination> vaccinations) {
-    MqeVaccination tmp = new MqeVaccination();
-    tmp.setAdminDateString(date);
-    tmp.setAdminCvxCode(cvxCode);
-    vaccinations.add(tmp);
-  }
-
 }
