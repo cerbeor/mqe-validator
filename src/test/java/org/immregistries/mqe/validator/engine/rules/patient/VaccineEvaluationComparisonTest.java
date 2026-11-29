@@ -20,7 +20,7 @@ import org.junit.Test;
  * fixed-birth-date histories (see {@link VaccinationHistoryFixture}).
  *
  * The two engines apply different clinical rules (CDSi supporting data vs Lonestar's own schedule),
- * so some differences are expected. Each one is listed in {@link #KNOWN_DIFFERENCES} with the reason;
+ * so some differences are expected. Each one is listed in {@link #KNOWN_DIFFERENCES} with the dose causing it;
  * any other difference fails the test.
  */
 public class VaccineEvaluationComparisonTest {
@@ -29,33 +29,30 @@ public class VaccineEvaluationComparisonTest {
   private static final Map<String, Set<Detection>> KNOWN_DIFFERENCES = new LinkedHashMap<>();
 
   /*
-   * Why the invalid-dose counts differ, per dose (birth 2015-01-01, full schedule):
+   * Why the invalid-dose counts differ, per dose (birth 2015-01-01, full schedule). Both are
+   * differences in the engines' clinical rules:
    *
-   *   HepB at 4 months   Lonestar: invalid "before valid date"   CDSi: VALID          -> engine rules
-   *   IPV at 15 months   Lonestar: invalid "before valid date"   CDSi: VALID          -> engine rules
-   *   HepB at 15 months  Lonestar: no dose record (series already complete), so
-   *                      VaccineEvaluationLonestar's DoseInjectionTracer counts it invalid;
-   *                      CDSi: EXTRANEOUS, not counted invalid                        -> our counting code
-   *   DTaP at 23 and 47 months, IPV at 23 months: invalid in both (too young)        -> no difference
+   *   HepB at 4 months   Lonestar: invalid "before valid date"   CDSi: VALID
+   *   IPV at 15 months   Lonestar: invalid "before valid date"   CDSi: VALID
    *
-   * Full schedule: CDSi 3 invalid doses, Lonestar 6.
+   * Doses both engines treat the same: DTaP at 23 and 47 months and IPV at 23 months are invalid
+   * (too young); HepB at 15 months is an extra dose after the series is complete and is not invalid
+   * in either (CDSi EXTRANEOUS, Lonestar reports no dose for it).
+   *
+   * Full schedule: CDSi 3 invalid doses, Lonestar 5.
    */
   static {
-    Set<Detection> threeVsSix = EnumSet.of(
+    Set<Detection> threeVsFive = EnumSet.of(
         Detection.VaccineEvaluationHasInvalidDoses4orMore,
         Detection.VaccineEvaluationHasInvalidDoses5orMore);
-    KNOWN_DIFFERENCES.put("full schedule", threeVsSix);
+    KNOWN_DIFFERENCES.put("full schedule", threeVsFive);
     for (int days : new int[] {-1, 1, 15}) {
-      KNOWN_DIFFERENCES.put("full schedule shifted " + days + " days", threeVsSix);
+      KNOWN_DIFFERENCES.put("full schedule shifted " + days + " days", threeVsFive);
     }
-    // HepB at 4 months (engine rules) + HepB at 15 months (tracer counting): CDSi 0, Lonestar 2
-    KNOWN_DIFFERENCES.put("only cvx 08", EnumSet.of(
-        Detection.VaccineEvaluationHasInvalidDoses1orMore,
-        Detection.VaccineEvaluationHasInvalidDoses2orMore));
-    // IPV at 15 months (engine rules): CDSi 1, Lonestar 2
+    // HepB at 4 months: CDSi 0, Lonestar 1
+    KNOWN_DIFFERENCES.put("only cvx 08", EnumSet.of(Detection.VaccineEvaluationHasInvalidDoses1orMore));
+    // IPV at 15 months: CDSi 1, Lonestar 2
     KNOWN_DIFFERENCES.put("only cvx 10", EnumSet.of(Detection.VaccineEvaluationHasInvalidDoses2orMore));
-    // HepB at 15 months only (tracer counting): CDSi 0, Lonestar 1
-    KNOWN_DIFFERENCES.put("random subset", EnumSet.of(Detection.VaccineEvaluationHasInvalidDoses1orMore));
   }
 
   private static Map<String, VaccinationHistoryFixture> scenarios() {

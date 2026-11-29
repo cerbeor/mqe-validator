@@ -131,15 +131,17 @@ public class VaccineEvaluationFixedBirthDateTest {
     }
   }
 
-  /** CDSi: a dose given after the series is complete is EXTRANEOUS, not invalid. */
+  /** A dose given after the series is complete is not invalid (CDSi: EXTRANEOUS, Lonestar: no dose record). */
   @Test
-  public void cdsiDoesNotCountExtraneousDosesAsInvalid() {
+  public void extraneousDosesAreNotCountedAsInvalid() {
     MqeMessageReceived m = VaccinationHistoryFixture.bornOnDefaultDate()
         .at(0, "08").at(2, "08").at(6, "08") // complete HepB series
         .at(15, "08")                        // extra dose
         .build();
-    assertFalse(detect(new VaccineEvaluationStepIntoCDSi(), m)
-        .contains(Detection.VaccineEvaluationHasInvalidDoses1orMore));
+    for (VaccineEvaluation<?, ?> rule : allEngines()) {
+      assertFalse(name(rule),
+          detect(rule, m).contains(Detection.VaccineEvaluationHasInvalidDoses1orMore));
+    }
   }
 
   /** CDSi: doses rejected as too young are invalid (DTaP and IPV at 23 months, DTaP at 47 months). */

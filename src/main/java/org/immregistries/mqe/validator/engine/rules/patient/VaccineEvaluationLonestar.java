@@ -24,7 +24,6 @@ public class VaccineEvaluationLonestar extends VaccineEvaluationLegacy {
     @Override
     protected VaccineEvaluation.CountEvalMapAndInvalidDoseCount executeForecasterGetCountEvalMapAndInvalidDoseCount(VaccineEvaluationLonestar.ForecastInput forecastInput, List<ImmunizationForecastDataBean> resultList, DateTime birthDate) throws Exception {
         ForecastHandlerCore forecastHandlerCore = ForecastManagerSingleton.getForecastManagerSingleton().getForecastHandlerCore();
-        int invalidDoseCount = 0;
         Map<String, List<Trace>> traceMap = new HashMap<String, List<Trace>>();
         forecastHandlerCore.forecast(forecastInput.doseList, forecastInput.patient,
                 forecastInput.imms, forecastInput.forecastDate, traceMap, resultList,
@@ -35,13 +34,21 @@ public class VaccineEvaluationLonestar extends VaccineEvaluationLegacy {
             countEvalMapList.put(MONTHS[i], countEvalMap);
         }
 
-//                for (int i = 0; i < forecastInput.imms.size(); i++) {
-//                    System.out.println("=== Lonestar injection: " + i + " ===");
-//                    printAllFields(forecastInput.imms.get(i));
-//                }
-        List<ImmunizationInterface> notValidListSubtract = new ArrayList<>(forecastInput.imms);
+        // An injection is invalid only when a dose Lonestar marked STATUS_INVALID traces back to it and
+        // no dose with another status does (a combination vaccine can be invalid for one antigen and
+        // valid for another). Injections Lonestar reports no dose for (e.g. extra doses given after a
+        // series is complete) are not invalid, like EXTRANEOUS doses in CDSi.
+        List<ImmunizationInterface> tracedInvalid = new ArrayList<>();
+        List<ImmunizationInterface> tracedNotInvalid = new ArrayList<>();
         for (VaccinationDoseDataBean dose : forecastInput.doseList) {
-//                    printAllFields(dose);
+            List<ImmunizationInterface> traced = DoseInjectionTracer.trace(dose, forecastInput.imms);
+            if (dose.getStatusCode().equals(VaccinationDoseDataBean.STATUS_INVALID)) {
+                tracedInvalid.addAll(traced);
+                System.out.println("=== Lonestar invalid dose ===");
+                printAllFields(dose);
+            } else {
+                tracedNotInvalid.addAll(traced);
+            }
             if (dose.getStatusCode().equals(VaccinationDoseDataBean.STATUS_VALID)) {
                 DateTime adminDate = new DateTime(dose.getAdminDate());
                 for (int i = 0; i < MONTHS.length; i++) {
@@ -53,24 +60,18 @@ public class VaccineEvaluationLonestar extends VaccineEvaluationLegacy {
                         countEvalMap.put(dose.getForecastCode(), count + 1);
                     }
                 }
-//                        System.out.println("Tracing");
-////                        printAllFields(dose);
-//                        System.out.println(DoseInjectionTracer.trace(dose, notValidListSubtract).size());
-                notValidListSubtract.removeAll(DoseInjectionTracer.trace(dose, notValidListSubtract));
-            } else if (dose.getStatusCode().equals(VaccinationDoseDataBean.STATUS_INVALID)) {
-                        System.out.println("=== Lonestar invalid dose TEST " + ++invalidDoseCount  + " ===");
-                        printAllFields(dose);
-            } else {
-                notValidListSubtract.removeAll(DoseInjectionTracer.trace(dose, notValidListSubtract));
-//                        invalidDoseCount--;
             }
         }
 
-        for (ImmunizationInterface ii: notValidListSubtract) {
-            System.out.println("==== Lonestar Invalid Dose =====");
-            printAllFields(ii);
+        List<ImmunizationInterface> invalidInjections = new ArrayList<>();
+        for (ImmunizationInterface ii : forecastInput.imms) {
+            if (tracedInvalid.contains(ii) && !tracedNotInvalid.contains(ii)) {
+                invalidInjections.add(ii);
+                System.out.println("==== Lonestar Invalid Dose =====");
+                printAllFields(ii);
+            }
         }
-        invalidDoseCount = notValidListSubtract.size();
+        int invalidDoseCount = invalidInjections.size();
         CountEvalMapAndInvalidDoseCount result = new CountEvalMapAndInvalidDoseCount(invalidDoseCount, countEvalMapList);
         printSummary("Lonestar", forecastInput.imms.size(), (forecastInput.imms.size() - invalidDoseCount), invalidDoseCount);
         return result;
