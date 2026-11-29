@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 
 import org.immregistries.mqe.validator.detection.Detection;
 import org.immregistries.mqe.vxu.MqeMessageReceived;
+import org.joda.time.DateTime;
 import org.junit.Test;
 
 /**
@@ -53,6 +54,12 @@ public class VaccineEvaluationComparisonTest {
     KNOWN_DIFFERENCES.put("only cvx 08", EnumSet.of(Detection.VaccineEvaluationHasInvalidDoses1orMore));
     // IPV at 15 months: CDSi 1, Lonestar 2
     KNOWN_DIFFERENCES.put("only cvx 10", EnumSet.of(Detection.VaccineEvaluationHasInvalidDoses2orMore));
+    // DTaP-HepB-IPV: Lonestar also rejects the HepB part of the 4-month shot (CDSi 1, Lonestar 2)
+    KNOWN_DIFFERENCES.put("cvx 110 at birth + 2/4/6 months", EnumSet.of(Detection.VaccineEvaluationHasInvalidDoses2orMore));
+    KNOWN_DIFFERENCES.put("cvx 110 at 1 month + 2/4/6 months", EnumSet.of(Detection.VaccineEvaluationHasInvalidDoses2orMore));
+    // same HepB rule: CDSi has 3 valid HepB doses and 0 invalid, Lonestar 2 valid HepB and 1 invalid
+    KNOWN_DIFFERENCES.put("cvx 110 at 2/3/4 months", EnumSet.of(Detection.VaccineEvaluationHasInvalidDoses1orMore,
+        Detection.VaccineEvaluationAt18MonthsHepb3, Detection.VaccineEvaluationAt24MonthsHepb3));
   }
 
   private static Map<String, VaccinationHistoryFixture> scenarios() {
@@ -72,7 +79,52 @@ public class VaccineEvaluationComparisonTest {
     for (int days : new int[] {-1, 1, 15}) {
       s.put("full schedule shifted " + days + " days", full().shiftedByDays(days));
     }
+    s.putAll(combinationScenarios());
     return s;
+  }
+
+  /** Histories with only DTaP-HepB-IPV (CVX 110) shots. */
+  private static Map<String, VaccinationHistoryFixture> combinationScenarios() {
+    Map<String, VaccinationHistoryFixture> s = new LinkedHashMap<>();
+    s.put("cvx 110 at 2/4/6 months", VaccinationHistoryFixture.bornOnDefaultDate().at(2, "110").at(4, "110").at(6, "110"));
+    s.put("cvx 110 at birth + 2/4/6 months",
+        VaccinationHistoryFixture.bornOnDefaultDate().at(0, "110").at(2, "110").at(4, "110").at(6, "110"));
+    s.put("cvx 110 at 1 month + 2/4/6 months",
+        VaccinationHistoryFixture.bornOnDefaultDate().at(1, "110").at(2, "110").at(4, "110").at(6, "110"));
+    s.put("cvx 110 at 2/3/4 months", VaccinationHistoryFixture.bornOnDefaultDate().at(2, "110").at(3, "110").at(4, "110"));
+    return s;
+  }
+
+  /** Exact invalid-dose count, read from the engine instead of the threshold detections. */
+  private static <I, R> int invalidDoseCount(VaccineEvaluation<I, R> rule, MqeMessageReceived m) throws Exception {
+    I input = rule.createForecasterInput(m.getPatient(), m, VaccineEvaluation.getCvxToVaccineIdMap(), null);
+    return rule.executeForecasterGetCountEvalMapAndInvalidDoseCount(input,
+        rule.executeForecasterGetForecastList(input), new DateTime(m.getPatient().getBirthDate())).invalidDoseCount;
+  }
+
+  /**
+   * A combination shot counts once if it is invalid for at least one antigen, even when valid for
+   * another. Expected {CDSi, Lonestar} per scenario.
+   */
+  @Test
+  public void combinationShotInvalidForAnyAntigenCountsOnce() throws Exception {
+    Map<String, int[]> expected = new LinkedHashMap<>();
+    expected.put("cvx 110 at 2/4/6 months", new int[] {0, 0});
+    // shot at birth / 1 month: too early for DTaP and IPV (both engines), valid for HepB;
+    // Lonestar also rejects the HepB part of the 4-month shot
+    expected.put("cvx 110 at birth + 2/4/6 months", new int[] {1, 2});
+    expected.put("cvx 110 at 1 month + 2/4/6 months", new int[] {1, 2});
+    // Lonestar rejects the HepB part of the 4-month shot, CDSi accepts it
+    expected.put("cvx 110 at 2/3/4 months", new int[] {0, 1});
+    Map<String, String> actual = new LinkedHashMap<>(), wanted = new LinkedHashMap<>();
+    for (Map.Entry<String, VaccinationHistoryFixture> scenario : combinationScenarios().entrySet()) {
+      MqeMessageReceived m = scenario.getValue().build();
+      actual.put(scenario.getKey(), "CDSi " + invalidDoseCount(new VaccineEvaluationStepIntoCDSi(), m)
+          + ", Lonestar " + invalidDoseCount(new VaccineEvaluationLonestar(), m));
+      int[] e = expected.get(scenario.getKey());
+      wanted.put(scenario.getKey(), "CDSi " + e[0] + ", Lonestar " + e[1]);
+    }
+    assertEquals(wanted, actual);
   }
 
   private static VaccinationHistoryFixture full() {

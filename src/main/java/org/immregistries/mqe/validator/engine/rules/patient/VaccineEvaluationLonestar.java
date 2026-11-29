@@ -34,20 +34,17 @@ public class VaccineEvaluationLonestar extends VaccineEvaluationLegacy {
             countEvalMapList.put(MONTHS[i], countEvalMap);
         }
 
-        // An injection is invalid only when a dose Lonestar marked STATUS_INVALID traces back to it and
-        // no dose with another status does (a combination vaccine can be invalid for one antigen and
-        // valid for another). Injections Lonestar reports no dose for (e.g. extra doses given after a
-        // series is complete) are not invalid, like EXTRANEOUS doses in CDSi.
+        // An injection is invalid when a dose Lonestar marked STATUS_INVALID traces back to it, even if
+        // it is valid for another antigen (a combination vaccine counts once). Injections Lonestar
+        // reports no dose for (e.g. extra doses given after a series is complete) are not invalid, like
+        // EXTRANEOUS doses in CDSi.
         List<ImmunizationInterface> tracedInvalid = new ArrayList<>();
-        List<ImmunizationInterface> tracedNotInvalid = new ArrayList<>();
         for (VaccinationDoseDataBean dose : forecastInput.doseList) {
             List<ImmunizationInterface> traced = DoseInjectionTracer.trace(dose, forecastInput.imms);
             if (dose.getStatusCode().equals(VaccinationDoseDataBean.STATUS_INVALID)) {
                 tracedInvalid.addAll(traced);
                 // System.out.println("=== Lonestar invalid dose ===");
                 // printAllFields(dose);
-            } else {
-                tracedNotInvalid.addAll(traced);
             }
             if (dose.getStatusCode().equals(VaccinationDoseDataBean.STATUS_VALID)) {
                 DateTime adminDate = new DateTime(dose.getAdminDate());
@@ -65,7 +62,7 @@ public class VaccineEvaluationLonestar extends VaccineEvaluationLegacy {
 
         List<ImmunizationInterface> invalidInjections = new ArrayList<>();
         for (ImmunizationInterface ii : forecastInput.imms) {
-            if (tracedInvalid.contains(ii) && !tracedNotInvalid.contains(ii)) {
+            if (tracedInvalid.contains(ii)) {
                 invalidInjections.add(ii);
                 // System.out.println("==== Lonestar Invalid Dose =====");
                 // printAllFields(ii);

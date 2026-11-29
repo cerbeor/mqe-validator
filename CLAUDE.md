@@ -88,17 +88,20 @@ list and drops any MQE-code filter. Tests that change the engine must restore th
 block.
 
 **Open decisions (deliberately not changed yet):**
-- How invalid doses are counted. Both engines count only doses the engine itself rejected; extra doses
-  given after a series is complete are not invalid. CDSi (`findInvalidDoses`): `NOT_VALID`/`SUB_STANDARD` in
-  the best patient series and `VALID` for no antigen (`EXTRANEOUS` is not invalid). Lonestar
-  (`VaccineEvaluationLonestar`): injections traced by `DoseInjectionTracer` to a `STATUS_INVALID` dose and to
-  no dose with another status. Injections Lonestar reports no dose for are not invalid; this matches
-  `VaccineEvaluationLegacy`, which only counts `STATUS_INVALID` dose records.
-  `VaccineEvaluationComparisonTest.KNOWN_DIFFERENCES` lists the remaining CDSi/Lonestar differences. All of
-  them are engine rules: Lonestar rejects HepB at 4 months and IPV at 15 months, while CDSi accepts them.
+- How invalid doses are counted. Both engines count shots given, not antigen records. A shot is invalid
+  if the engine rejected it for **at least one antigen**, even if it is valid for another, and a combination
+  shot counts once. Extra doses given after a series is complete are not invalid. CDSi (`findInvalidDoses`):
+  `NOT_VALID`/`SUB_STANDARD` in the best patient series (`EXTRANEOUS` is not invalid). Lonestar
+  (`VaccineEvaluationLonestar`): injections traced by `DoseInjectionTracer` to a `STATUS_INVALID` dose.
+  Injections Lonestar reports no dose for are not invalid. `VaccineEvaluationLegacy` counts `STATUS_INVALID`
+  dose records instead, so a combination shot counts once per invalid antigen, and with combination vaccines
+  Lonestar returns each invalid record twice, doubling the count.
+  `VaccineEvaluationComparisonTest.KNOWN_DIFFERENCES` lists the remaining CDSi/Lonestar differences, including
+  DTaP-HepB-IPV (CVX 110) scenarios. All of them are engine rules: Lonestar rejects HepB at 4 months and IPV at
+  15 months, while CDSi accepts them.
 - CDSi drops CVX codes that aren't in the Lonestar CVX map, as Lonestar does. This is intended for now;
   unrecognised CVX codes are expected to be handled elsewhere.
-- Both engines still print debug output (`printAllFields` / `printSummary`) to stdout for every patient.
+- The debug output (`printAllFields` / `printSummary` calls) is commented out in the engines.
 
 **Tests.** `VaccineEvaluationFixedBirthDateTest` uses `VaccinationHistoryFixture`: a fixed, midnight birth
 date, doses given as months after birth, `fullSchedule()`, and whole-day shifts. Use it for new tests rather

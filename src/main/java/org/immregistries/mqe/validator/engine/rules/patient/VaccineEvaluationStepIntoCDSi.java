@@ -160,14 +160,13 @@ public class VaccineEvaluationStepIntoCDSi extends VaccineEvaluation<ForecastInp
   }
 
   /**
-   * Doses CDSi evaluated as NOT_VALID or SUB_STANDARD in the best patient series, and VALID for no
-   * antigen (a combination vaccine can be invalid for one antigen and valid for another). Doses that
+   * Doses CDSi evaluated as NOT_VALID or SUB_STANDARD for at least one antigen in the best patient
+   * series, even if VALID for another (a combination vaccine counts once). Doses that
    * are only EXTRANEOUS (e.g. given after a series is complete) or that CDSi did not evaluate are not
    * invalid.
    */
   static List<ForecastInput.VaccinationInput> findInvalidDoses(DataModel dataModel, List<PatientSeries> patientSeriesList) {
     Set<VaccineDoseAdministered> rejected = new LinkedHashSet<>();
-    Set<VaccineDoseAdministered> valid = new HashSet<>();
     for (PatientSeries patientSeries : patientSeriesList) {
       for (TargetDose targetDose : patientSeries.getTargetDoseList()) {
         for (Evaluation evaluation : targetDose.getEvaluationList()) {
@@ -176,20 +175,16 @@ public class VaccineEvaluationStepIntoCDSi extends VaccineEvaluation<ForecastInp
             continue;
           }
           switch (evaluation.getEvaluationStatus()) {
-            case VALID:
-              valid.add(evaluation.getVaccineDoseAdministered());
-              break;
             case NOT_VALID:
             case SUB_STANDARD:
               rejected.add(evaluation.getVaccineDoseAdministered());
               break;
-            default: // EXTRANEOUS is not invalid
+            default: // VALID; EXTRANEOUS is not invalid
               break;
           }
         }
       }
     }
-    rejected.removeAll(valid);
     List<ForecastInput.VaccinationInput> invalidDoses = new ArrayList<>();
     for (VaccineDoseAdministered vda : rejected) {
       ForecastInput.VaccinationInput input = dataModel.getVaccinationInputMap().get(vda);
