@@ -128,18 +128,11 @@ public class VaccineEvaluationStepIntoCDSi extends VaccineEvaluation<ForecastInp
         Map<String, Integer> countEvalMap = new HashMap<>();
         countEvalMapList.put(MONTHS[i], countEvalMap);
       }
-      // Filtering invalid doses from count and from detections
-      List<ForecastInput.VaccinationInput> collectVaccinationInput = new ArrayList<>(forecastInput.getVaccinationList());
-      List<AntigenAdministeredRecord> antigenAdministeredRecords = dataModel.getAntigenAdministeredRecordList();
       List<PatientSeries> patientSeriesList = dataModel.getBestPatientSeriesList();
       for (PatientSeries patientSeries : patientSeriesList) {
         List<TargetDose> targetDoseList = patientSeries.getTargetDoseList();
         for (TargetDose dose : targetDoseList) {
           if (dose.getTargetDoseStatus().equals(TargetDoseStatus.SATISFIED)) {
-            ForecastInput.VaccinationInput vaccinationInput = dataModel.getVaccinationInputMap().get(dose.getSatisfiedByVaccineDoseAdministered());
-            collectVaccinationInput.remove(vaccinationInput);
-//              System.out.println("=== STEP is valid input ===");
-//              printAllFields(vaccinationInput);
             DateTime adminDate = new DateTime(dose.getEvaluation().getVaccineDoseAdministered().getDateAdministered());
             for (int i = 0; i < MONTHS.length; i++) {
               Integer month = MONTHS[i];
@@ -154,17 +147,57 @@ public class VaccineEvaluationStepIntoCDSi extends VaccineEvaluation<ForecastInp
           }
         }
       }
-      List<ForecastInput.VaccinationInput> invalidDoses = new ArrayList<>(forecastInput.getVaccinationList());
-      invalidDoses.removeAll(dataModel.getSatisfiedVaccinationInputList());
-      invalidDoseCount = collectVaccinationInput.size();
+      List<ForecastInput.VaccinationInput> invalidDoses = findInvalidDoses(dataModel, patientSeriesList);
+      invalidDoseCount = invalidDoses.size();
       System.out.println("=== Invalid VaccinationInputs StepIntoCDSI summary ===");
-      for (ForecastInput.VaccinationInput vaccinationInput : collectVaccinationInput) {
+      for (ForecastInput.VaccinationInput vaccinationInput : invalidDoses) {
         printAllFields(vaccinationInput);
       }
 
       CountEvalMapAndInvalidDoseCount result = new CountEvalMapAndInvalidDoseCount(invalidDoseCount, countEvalMapList);
       printSummary("Step Into CDSI", forecastInput.getVaccinationList().size(), forecastInput.getVaccinationList().size() - invalidDoseCount, invalidDoseCount);
       return result;
+  }
+
+  /**
+   * Doses CDSi evaluated as NOT_VALID or SUB_STANDARD in the best patient series, and VALID for no
+   * antigen (a combination vaccine can be invalid for one antigen and valid for another). Doses that
+   * are only EXTRANEOUS (e.g. given after a series is complete) or that CDSi did not evaluate are not
+   * invalid.
+   */
+  static List<ForecastInput.VaccinationInput> findInvalidDoses(DataModel dataModel, List<PatientSeries> patientSeriesList) {
+    Set<VaccineDoseAdministered> rejected = new LinkedHashSet<>();
+    Set<VaccineDoseAdministered> valid = new HashSet<>();
+    for (PatientSeries patientSeries : patientSeriesList) {
+      for (TargetDose targetDose : patientSeries.getTargetDoseList()) {
+        for (Evaluation evaluation : targetDose.getEvaluationList()) {
+          if (evaluation == null || evaluation.getEvaluationStatus() == null
+              || evaluation.getVaccineDoseAdministered() == null) {
+            continue;
+          }
+          switch (evaluation.getEvaluationStatus()) {
+            case VALID:
+              valid.add(evaluation.getVaccineDoseAdministered());
+              break;
+            case NOT_VALID:
+            case SUB_STANDARD:
+              rejected.add(evaluation.getVaccineDoseAdministered());
+              break;
+            default: // EXTRANEOUS is not invalid
+              break;
+          }
+        }
+      }
+    }
+    rejected.removeAll(valid);
+    List<ForecastInput.VaccinationInput> invalidDoses = new ArrayList<>();
+    for (VaccineDoseAdministered vda : rejected) {
+      ForecastInput.VaccinationInput input = dataModel.getVaccinationInputMap().get(vda);
+      if (input != null && !invalidDoses.contains(input)) {
+        invalidDoses.add(input);
+      }
+    }
+    return invalidDoses;
   }
 
   private static @NonNull DataModel executeForecasting(ForecastInput forecastInput) {

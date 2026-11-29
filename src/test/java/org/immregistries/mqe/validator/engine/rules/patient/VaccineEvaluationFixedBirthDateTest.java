@@ -131,6 +131,26 @@ public class VaccineEvaluationFixedBirthDateTest {
     }
   }
 
+  /** CDSi: a dose given after the series is complete is EXTRANEOUS, not invalid. */
+  @Test
+  public void cdsiDoesNotCountExtraneousDosesAsInvalid() {
+    MqeMessageReceived m = VaccinationHistoryFixture.bornOnDefaultDate()
+        .at(0, "08").at(2, "08").at(6, "08") // complete HepB series
+        .at(15, "08")                        // extra dose
+        .build();
+    assertFalse(detect(new VaccineEvaluationStepIntoCDSi(), m)
+        .contains(Detection.VaccineEvaluationHasInvalidDoses1orMore));
+  }
+
+  /** CDSi: doses rejected as too young are invalid (DTaP and IPV at 23 months, DTaP at 47 months). */
+  @Test
+  public void cdsiCountsRejectedDosesAsInvalid() {
+    Set<Detection> found = detect(new VaccineEvaluationStepIntoCDSi(),
+        VaccinationHistoryFixture.bornOnDefaultDate().fullSchedule().build());
+    assertTrue(found.contains(Detection.VaccineEvaluationHasInvalidDoses3orMore));
+    assertFalse(found.contains(Detection.VaccineEvaluationHasInvalidDoses4orMore));
+  }
+
   @Test
   public void assessmentDateIsSetWithoutVaccinations() throws Exception {
     VaccineEvaluationStepIntoCDSi rule = new VaccineEvaluationStepIntoCDSi();
