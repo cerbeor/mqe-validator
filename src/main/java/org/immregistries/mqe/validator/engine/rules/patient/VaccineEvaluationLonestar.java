@@ -44,8 +44,8 @@ public class VaccineEvaluationLonestar extends VaccineEvaluationLegacy {
             List<ImmunizationInterface> traced = DoseInjectionTracer.trace(dose, forecastInput.imms);
             if (dose.getStatusCode().equals(VaccinationDoseDataBean.STATUS_INVALID)) {
                 tracedInvalid.addAll(traced);
-                System.out.println("=== Lonestar invalid dose ===");
-                printAllFields(dose);
+                // System.out.println("=== Lonestar invalid dose ===");
+                // printAllFields(dose);
             } else {
                 tracedNotInvalid.addAll(traced);
             }
@@ -67,13 +67,13 @@ public class VaccineEvaluationLonestar extends VaccineEvaluationLegacy {
         for (ImmunizationInterface ii : forecastInput.imms) {
             if (tracedInvalid.contains(ii) && !tracedNotInvalid.contains(ii)) {
                 invalidInjections.add(ii);
-                System.out.println("==== Lonestar Invalid Dose =====");
-                printAllFields(ii);
+                // System.out.println("==== Lonestar Invalid Dose =====");
+                // printAllFields(ii);
             }
         }
         int invalidDoseCount = invalidInjections.size();
         CountEvalMapAndInvalidDoseCount result = new CountEvalMapAndInvalidDoseCount(invalidDoseCount, countEvalMapList);
-        printSummary("Lonestar", forecastInput.imms.size(), (forecastInput.imms.size() - invalidDoseCount), invalidDoseCount);
+        // printSummary("Lonestar", forecastInput.imms.size(), (forecastInput.imms.size() - invalidDoseCount), invalidDoseCount);
         return result;
     }
 

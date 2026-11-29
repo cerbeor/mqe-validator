@@ -136,12 +136,12 @@ public class VaccineEvaluationLegacy extends VaccineEvaluation<VaccineEvaluation
                 }
             } else if (dose.getStatusCode().equals(VaccinationDoseDataBean.STATUS_INVALID)) {
                 invalidDoseCount++;
-                        System.out.println("==== LEGACY Invalid Dose " + invalidDoseCount  + " ====");
-                        printAllFields(dose);
+                        // System.out.println("==== LEGACY Invalid Dose " + invalidDoseCount  + " ====");
+                        // printAllFields(dose);
             }
         }
         CountEvalMapAndInvalidDoseCount result = new CountEvalMapAndInvalidDoseCount(invalidDoseCount, countEvalMapList);
-        printSummary("Legacy", forecastInput.imms.size(), (forecastInput.imms.size() - result.invalidDoseCount), result.invalidDoseCount);
+        // printSummary("Legacy", forecastInput.imms.size(), (forecastInput.imms.size() - result.invalidDoseCount), result.invalidDoseCount);
         return result;
     }
 

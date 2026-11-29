@@ -149,13 +149,13 @@ public class VaccineEvaluationStepIntoCDSi extends VaccineEvaluation<ForecastInp
       }
       List<ForecastInput.VaccinationInput> invalidDoses = findInvalidDoses(dataModel, patientSeriesList);
       invalidDoseCount = invalidDoses.size();
-      System.out.println("=== Invalid VaccinationInputs StepIntoCDSI summary ===");
-      for (ForecastInput.VaccinationInput vaccinationInput : invalidDoses) {
-        printAllFields(vaccinationInput);
-      }
+      // System.out.println("=== Invalid VaccinationInputs StepIntoCDSI summary ===");
+      // for (ForecastInput.VaccinationInput vaccinationInput : invalidDoses) {
+        // printAllFields(vaccinationInput);
+      // }
 
       CountEvalMapAndInvalidDoseCount result = new CountEvalMapAndInvalidDoseCount(invalidDoseCount, countEvalMapList);
-      printSummary("Step Into CDSI", forecastInput.getVaccinationList().size(), forecastInput.getVaccinationList().size() - invalidDoseCount, invalidDoseCount);
+      // printSummary("Step Into CDSI", forecastInput.getVaccinationList().size(), forecastInput.getVaccinationList().size() - invalidDoseCount, invalidDoseCount);
       return result;
   }
 
